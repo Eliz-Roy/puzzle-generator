@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Custom Puzzle Generator</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f7f7f7;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      min-height: 100vh;
+    }
+    header {
+      background-color: #4a90e2;
+      color: white;
+      width: 100%;
+      padding: 1rem 0;
+      text-align: center;
+    }
+    main {
+      width: 90%;
+      max-width: 800px;
+      margin: 1rem 0;
+      background: white;
+      padding: 1rem;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+    }
+    textarea {
+      width: 100%;
+      height: 80px;
+    }
+    select, button {
+      padding: 0.5rem 1rem;
+      margin-right: 1rem;
+    }
+    .grid {
+      margin-top: 1rem;
+      display: inline-block;
+      border-collapse: collapse;
+    }
+    .grid td {
+      width: 1.5rem;
+      height: 1.5rem;
+      text-align: center;
+      border: 1px solid #ccc;
+      font-weight: bold;
+      font-size: 1.2rem;
+      user-select: none;
+    }
+    .controls {
+      margin-top: 1rem;
+    }
+    .word-list {
+      margin-top: 1rem;
+    }
+    .error {
+      color: red;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Custom Word Search Generator</h1>
+  </header>
+  <main>
+    <p>Enter words separated by commas (e.g. word1, word2, word3):</p>
+    <textarea id="wordsInput" placeholder="Enter your words here"></textarea>
+    <div class="controls">
+      <label for="difficulty">Difficulty:</label>
+      <select id="difficulty">
+        <option value="novice">Novice</option>
+        <option value="intermediate">Intermediate</option>
+        <option value="hard">Hard</option>
+      </select>
+      <button id="generateBtn">Generate Puzzle</button>
+      <button id="scrambleBtn" disabled>Scramble</button>
+    </div>
+    <div id="error" class="error"></div>
+    <div id="puzzleContainer"></div>
+    <div id="wordList" class="word-list"></div>
+  </main>
+
+  <script>
+    // Helper function to generate a word search grid
+    function generateWordSearch(words, size, difficulty) {
+      const directions = [];
+      // Novice: horizontal right and vertical down
+      directions.push([0, 1], [1, 0]);
+      // Intermediate: add diagonals down-right and down-left
+      if (difficulty === 'intermediate' || difficulty === 'hard') {
+        directions.push([1, 1], [1, -1]);
+      }
+      // Hard: add reverse directions
+      if (difficulty === 'hard') {
+        directions.push([0, -1], [-1, 0], [-1, -1], [-1, 1]);
+      }
+      // Initialize grid with empty strings
+      const grid = Array.from({ length: size }, () => Array.from({ length: size }, () => ''));
+      function canPlace(word, row, col, dr, dc) {
+        const endRow = row + dr * (word.length - 1);
+        const endCol = col + dc * (word.length - 1);
+        if (endRow < 0 || endRow >= size || endCol < 0 || endCol >= size) return false;
+        for (let i = 0; i < word.length; i++) {
+          const r = row + dr * i;
+          const c = col + dc * i;
+          if (grid[r][c] && grid[r][c] !== word[i]) return false;
+        }
+        return true;
+      }
+      function placeWord(word) {
+        // Try random positions and directions up to 100 times
+        const tries = 100;
+        for (let attempt = 0; attempt < tries; attempt++) {
+          const [dr, dc] = directions[Math.floor(Math.random() * directions.length)];
+          const row = Math.floor(Math.random() * size);
+          const col = Math.floor(Math.random() * size);
+          if (canPlace(word, row, col, dr, dc)) {
+            for (let i = 0; i < word.length; i++) {
+              const r = row + dr * i;
+              const c = col + dc * i;
+              grid[r][c] = word[i];
+            }
+            return true;
+          }
+        }
+        return false;
+      }
+      // Place each word in uppercase
+      words.forEach(word => {
+        const upper = word.trim().toUpperCase();
+        if (upper && !placeWord(upper)) {
+          console.log(`Could not place word: ${upper}`);
+        }
+      });
+      // Fill remaining empty cells with random letters
+      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (!grid[r][c]) {
+            grid[r][c] = alphabet[Math.floor(Math.random() * alphabet.length)];
+          }
+        }
+      }
+      return grid;
+    }
+
+    // Render the grid as an HTML table
+    function renderGrid(grid) {
+      const table = document.createElement('table');
+      table.className = 'grid';
+      grid.forEach(row => {
+        const tr = document.createElement('tr');
+        row.forEach(cell => {
+          const td = document.createElement('td');
+          td.textContent = cell;
+          tr.appendChild(td);
+        });
+        table.appendChild(tr);
+      });
+      return table;
+    }
+
+    const generateBtn = document.getElementById('generateBtn');
+    const scrambleBtn = document.getElementById('scrambleBtn');
+    const wordsInput = document.getElementById('wordsInput');
+    const difficultySelect = document.getElementById('difficulty');
+    const puzzleContainer = document.getElementById('puzzleContainer');
+    const wordListDiv = document.getElementById('wordList');
+    const errorDiv = document.getElementById('error');
+    let currentWords = [];
+    let currentDifficulty = 'novice';
+
+    function getGridSize(words, difficulty) {
+      // Determine grid size based on longest word and difficulty
+      const maxLength = words.reduce((max, w) => Math.max(max, w.trim().length), 0);
+      let size = maxLength + 3; // base size a bit larger than longest word
+      if (difficulty === 'intermediate') size = Math.max(size, 12);
+      if (difficulty === 'hard') size = Math.max(size, 15);
+      // limit maximum size
+      return Math.min(size, 20);
+    }
+
+    function generatePuzzle() {
+      const wordsStr = wordsInput.value;
+      const words = wordsStr.split(',').map(w => w.trim()).filter(w => w.length > 0);
+      if (words.length === 0) {
+        errorDiv.textContent = 'Please enter at least one word separated by commas.';
+        puzzleContainer.innerHTML = '';
+        wordListDiv.innerHTML = '';
+        scrambleBtn.disabled = true;
+        return;
+      }
+      errorDiv.textContent = '';
+      currentWords = words;
+      currentDifficulty = difficultySelect.value;
+      const size = getGridSize(words, currentDifficulty);
+      const grid = generateWordSearch(words, size, currentDifficulty);
+      puzzleContainer.innerHTML = '';
+      puzzleContainer.appendChild(renderGrid(grid));
+      // Show word list
+      wordListDiv.innerHTML = '<strong>Find these words:</strong> ' + words.map(w => w.trim().toUpperCase()).join(', ');
+      scrambleBtn.disabled = false;
+    }
+
+    function scramblePuzzle() {
+      if (currentWords.length === 0) return;
+      const size = getGridSize(currentWords, currentDifficulty);
+      const grid = generateWordSearch(currentWords, size, currentDifficulty);
+      puzzleContainer.innerHTML = '';
+      puzzleContainer.appendChild(renderGrid(grid));
+    }
+
+    generateBtn.addEventListener('click', generatePuzzle);
+    scrambleBtn.addEventListener('click', scramblePuzzle);
+  </script>
+</body>
+</html>
